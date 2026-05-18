@@ -9,3 +9,6 @@ build
 
 # Ignore VS Code metals extension config
 .metals
+
+# Ignore bloop
+.bloop

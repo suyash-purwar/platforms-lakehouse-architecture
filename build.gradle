@@ -5,11 +5,22 @@
  * Learn more about Gradle by exploring our Samples at https://docs.gradle.org/9.5.1/samples
  */
 
+buildscript {
+  repositories {
+    mavenCentral()
+  }
+  dependencies {
+    classpath 'ch.epfl.scala:gradle-bloop_2.12:1.6.4'
+  }
+}
+
 plugins {
   id 'scala'
   id 'application'
   id 'com.gradleup.shadow' version '9.4.1'
 }
+
+apply plugin: bloop.integrations.gradle.BloopPlugin
 
 def appMainClass = 'lakehouse.architecture.Main'
 
@@ -18,7 +29,10 @@ repositories {
 }
 
 dependencies {
-  implementation "org.scala-lang:scala-library:2.13.18"
+  implementation('org.scala-lang:scala-library:2.13.18')
+
+  compileOnly('org.apache.spark:spark-core_2.13:4.1.1')
+  compileOnly('org.apache.spark:spark-sql_2.13:4.1.1')
 }
 
 application {
