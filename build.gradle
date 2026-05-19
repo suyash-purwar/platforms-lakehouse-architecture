@@ -23,16 +23,18 @@ plugins {
 apply plugin: bloop.integrations.gradle.BloopPlugin
 
 def appMainClass = 'lakehouse.architecture.Main'
+def scalaVersion = '2.13.18'
+def sparkVersion = '4.0.0'
 
 repositories {
   mavenCentral()
 }
 
 dependencies {
-  implementation('org.scala-lang:scala-library:2.13.18')
+  implementation("org.scala-lang:scala-library:${scalaVersion}")
 
-  compileOnly('org.apache.spark:spark-core_2.13:4.1.1')
-  compileOnly('org.apache.spark:spark-sql_2.13:4.1.1')
+  compileOnly("org.apache.spark:spark-core_2.13:${sparkVersion}")
+  compileOnly("org.apache.spark:spark-sql_2.13:${sparkVersion}")
 }
 
 application {
@@ -60,4 +62,14 @@ tasks.named('shadowJar') {
 
 tasks.named('build') {
   dependsOn tasks.named('shadowJar')
+}
+
+tasks.register('stageSparkApp', Copy) {
+  group = 'distribution'
+  description = 'Copies the Spark application jar to ./apps for docker-compose spark-submit.'
+
+  dependsOn tasks.named('jar')
+  from(tasks.named('jar').flatMap { it.archiveFile })
+  into(layout.projectDirectory.dir('apps'))
+  rename { 'lakehouse-architecture.jar' }
 }

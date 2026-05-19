@@ -1,0 +1,175 @@
+# ============================================================
+# Spark Learning Cluster
+# ============================================================
+# Designed to be extended later with:
+#   - Kafka              (Spark Structured Streaming)
+#   - MinIO              (S3-compatible object storage)
+#   - Apache Hive        (Hive Metastore)
+#   - Apache Hudi        (table format on MinIO)
+#
+# Usage:
+#   docker compose up -d
+#   docker compose logs -f spark-master
+# ============================================================
+
+services:
+  # ─── Runtime Directory Init ─────────────────────────────────
+  spark-init:
+    image: apache/spark:4.0.0-scala2.13-java21-python3-ubuntu
+    container_name: spark-init
+    user: root
+    command:
+      [
+        "/bin/bash",
+        "-ec",
+        "mkdir -p /opt/spark-apps /opt/spark-data /opt/spark-data/warehouse /opt/spark-events /opt/spark/logs && chmod -R 777 /opt/spark-apps /opt/spark-data /opt/spark-events /opt/spark/logs",
+      ]
+    volumes:
+      - ./apps:/opt/spark-apps
+      - ./data:/opt/spark-data
+      - ./spark-events:/opt/spark-events
+      - spark-logs:/opt/spark/logs
+    networks:
+      - spark-net
+
+  spark-master:
+    image: apache/spark:4.0.0-scala2.13-java21-python3-ubuntu
+    container_name: spark-master
+    hostname: spark-master
+    command:
+      [
+        "/opt/spark/bin/spark-class",
+        "org.apache.spark.deploy.master.Master",
+        "--host",
+        "spark-master",
+        "--port",
+        "7077",
+        "--webui-port",
+        "8080",
+      ]
+    environment:
+      - SPARK_LOG_DIR=/opt/spark/logs
+      - SPARK_CONF_DIR=/opt/spark/conf
+      - SPARK_MASTER_OPTS=-Dspark.master.ui.historyServerUrl=http://localhost:18080
+      - SPARK_DAEMON_MEMORY=512m
+    ports:
+      - "8080:8080" # Spark Master Web UI
+      - "7077:7077" # Spark Master RPC port (workers / spark-submit connect here)
+      - "4040:4040" # Spark Application UI (appears when a job is running)
+    depends_on:
+      spark-init:
+        condition: service_completed_successfully
+    volumes:
+      - ./apps:/opt/spark-apps
+      - ./data:/opt/spark-data
+      - ./conf/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf
+      - spark-logs:/opt/spark/logs
+      - ./spark-events:/opt/spark-events
+    networks:
+      - spark-net
+    healthcheck:
+      test: ["CMD-SHELL", "/bin/bash -ec ': > /dev/tcp/127.0.0.1/8080'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  spark-worker-1:
+    image: apache/spark:4.0.0-scala2.13-java21-python3-ubuntu
+    container_name: spark-worker-1
+    hostname: spark-worker-1
+    command:
+      [
+        "/opt/spark/bin/spark-class",
+        "org.apache.spark.deploy.worker.Worker",
+        "--cores",
+        "2",
+        "--memory",
+        "2g",
+        "--webui-port",
+        "8081",
+        "spark://spark-master:7077",
+      ]
+    depends_on:
+      spark-master:
+        condition: service_healthy
+    environment:
+      - SPARK_LOG_DIR=/opt/spark/logs
+      - SPARK_CONF_DIR=/opt/spark/conf
+      - SPARK_DAEMON_MEMORY=512m
+    ports:
+      - "8081:8081" # Worker 1 Web UI
+    volumes:
+      - ./apps:/opt/spark-apps
+      - ./data:/opt/spark-data
+      - ./conf/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf
+      - spark-logs:/opt/spark/logs
+      - ./spark-events:/opt/spark-events
+    networks:
+      - spark-net
+
+  spark-worker-2:
+    image: apache/spark:4.0.0-scala2.13-java21-python3-ubuntu
+    container_name: spark-worker-2
+    hostname: spark-worker-2
+    command:
+      [
+        "/opt/spark/bin/spark-class",
+        "org.apache.spark.deploy.worker.Worker",
+        "--cores",
+        "2",
+        "--memory",
+        "2g",
+        "--webui-port",
+        "8081",
+        "spark://spark-master:7077",
+      ]
+    depends_on:
+      spark-master:
+        condition: service_healthy
+    environment:
+      - SPARK_LOG_DIR=/opt/spark/logs
+      - SPARK_CONF_DIR=/opt/spark/conf
+      - SPARK_DAEMON_MEMORY=512m
+    ports:
+      - "8082:8081" # Worker 2 Web UI
+    volumes:
+      - ./apps:/opt/spark-apps
+      - ./data:/opt/spark-data
+      - ./conf/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf
+      - spark-logs:/opt/spark/logs
+      - ./spark-events:/opt/spark-events
+    networks:
+      - spark-net
+
+  spark-history:
+    image: apache/spark:4.0.0-scala2.13-java21-python3-ubuntu
+    container_name: spark-history
+    hostname: spark-history
+    command:
+      [
+        "/opt/spark/bin/spark-class",
+        "org.apache.spark.deploy.history.HistoryServer",
+      ]
+    depends_on:
+      spark-master:
+        condition: service_healthy
+    environment:
+      - SPARK_LOG_DIR=/opt/spark/logs
+      - SPARK_CONF_DIR=/opt/spark/conf
+      - SPARK_DAEMON_MEMORY=512m
+    ports:
+      - "18080:18080" # Spark History Server UI
+    volumes:
+      - ./conf/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf
+      - spark-logs:/opt/spark/logs
+      - ./spark-events:/opt/spark-events
+    networks:
+      - spark-net
+
+volumes:
+  spark-logs:
+
+networks:
+  spark-net:
+    driver: bridge
